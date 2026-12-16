@@ -1,3 +1,5 @@
+"""Download the DermaMNIST-C dataset files into data/."""
+
 from urllib.request import urlretrieve
 from pathlib import Path
 

@@ -32,6 +32,17 @@ The class distribution of the data:
 Although this dataset corrects the data leakage issue from the original dataset, the class imbalance is still a concern. Class proportions differ between train and test (e.g. `mel` ~12% in train vs ~6% in test), a side effect of how DermaMNIST-C was built. Therefore, the macro F1, pre–class recall, and weighted loss are used. 
 
 The image size is 224x224x3, where 3 represent the channels (RGB).
+
+Here is a sample image:
+
+![](/pics/image.png)
+
+In the preprocess part, several data augmentations are used: Random horizontal / vertical flips, and random rotation:
+
+![](/pics/grids.png)
+
+The corners after rotation are filled with black color.
+
 ## Modeling
 
 ## Results

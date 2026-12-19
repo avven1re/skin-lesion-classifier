@@ -1,0 +1,123 @@
+import torch
+from torchmetrics.classification import MulticlassRecall, MulticlassF1Score, MulticlassConfusionMatrix
+import skinlesion.config as config
+from pathlib import Path
+from collections import defaultdict
+
+def train_one_epoch(model, optimizer, loader, criterion, device)-> dict:
+    
+    model.train()
+    running_loss = 0.0
+    correct = 0
+    total = 0
+    
+    metrics = {}
+    
+    for inputs, labels in loader:
+        inputs, labels = inputs.to(device), labels.to(device)
+        
+        optimizer.zero_grad()
+        
+        outputs = model(inputs)
+        loss = criterion(outputs, labels)
+        loss.backward()
+        optimizer.step()
+        
+        running_loss += loss.item() * labels.size(0)
+        predicted = outputs.argmax(dim = 1)
+        
+        total += labels.size(0)
+        correct += (predicted == labels).sum().item()
+        
+    train_loss = running_loss / total
+    train_acc = correct / total
+    metrics['loss'] = train_loss
+    metrics['accuracy'] = train_acc
+    
+    return metrics
+    
+def evaluate(model, loader, criterion, device, labels_str = config.CLASS_NAMES)-> dict:
+    num_classes = len(labels_str)
+    
+    model.eval()
+    
+    val_loss = 0.0
+    val_correct = 0
+    val_total = 0
+    macro_recall = MulticlassRecall(num_classes=num_classes, average='macro').to(device)
+    macro_f1 = MulticlassF1Score(num_classes=num_classes, average='macro').to(device)
+    per_class_recall = MulticlassRecall(num_classes=num_classes, average=None).to(device)
+    c_matrix = MulticlassConfusionMatrix(num_classes=num_classes).to(device)
+    
+    metrics = {}
+    
+    with torch.no_grad():
+        for inputs, labels in loader:
+            inputs, labels = inputs.to(device), labels.to(device)
+            
+            outputs = model(inputs)
+            loss = criterion(outputs, labels)
+            
+            val_loss += loss.item() * labels.size(0)
+            predicted = outputs.argmax(dim = 1)
+            val_total += labels.size(0)
+            val_correct += (predicted == labels).sum().item()
+            
+            macro_recall.update(predicted, labels)
+            macro_f1.update(predicted, labels)
+            per_class_recall.update(predicted, labels)
+            c_matrix.update(predicted, labels)
+        
+        val_loss /= val_total
+        val_acc = val_correct / val_total
+        
+        metrics['loss'] = val_loss
+        metrics['accuracy'] = val_acc
+        metrics['macro_recall'] = macro_recall.compute().item()
+        metrics['macro_f1'] = macro_f1.compute().item()
+        
+        metrics['per_class_recall'] = dict(zip(labels_str, per_class_recall.compute().tolist()))
+        metrics['confusion_matrix'] = c_matrix.compute().tolist()
+        
+        
+        
+        return metrics
+    
+def train_and_eval(model, optimizer, train_loader, val_loader, criterion, device, run_dir, labels_str = config.CLASS_NAMES, n_epochs = 20):
+    better_val_macro_recall = 0.0
+    history = defaultdict(list)
+    metrics = {}
+    metrics_and_history = {}
+    for i in range(n_epochs):
+        train_metrics = train_one_epoch(model, optimizer, train_loader, criterion, device)
+        val_metrics = evaluate(model, val_loader, criterion, device, labels_str=labels_str)
+        history['epoch'].append(i+1)
+        history['train_losses'].append(train_metrics['loss'])
+        history['val_losses'].append(val_metrics['loss'])
+        history['train_acc'].append(train_metrics['accuracy'])
+        history['val_macro_f1'].append(val_metrics['macro_f1'])
+        history['val_macro_recall'].append(val_metrics['macro_recall'])
+        for c, r in val_metrics["per_class_recall"].items(): 
+            history[f"recall_{c}"].append(r)
+        
+        if better_val_macro_recall < val_metrics['macro_recall']:
+            better_val_macro_recall = val_metrics['macro_recall']
+            metrics_and_history[f"best_val_cm"] = val_metrics['confusion_matrix']
+            metrics_and_history[f"best_epoch"] = i + 1
+            checkpoint_path = run_dir / 'best_model.pth'
+            torch.save(model.state_dict(), checkpoint_path)
+            print(f'Checkpoint saved: {checkpoint_path} | epoch = {i + 1}th')
+            
+        metrics[f'{i}th_val_Cmatrix'] = val_metrics['confusion_matrix']
+        
+        
+    metrics_and_history['metrics'] = metrics
+    metrics_and_history['history'] = history
+    
+    return metrics_and_history
+    
+def make_run_dir(model_name: str, img_size: int, weighted: bool, root: str = 'runs')-> Path:
+    weighting = "weighted" if weighted else "unweighted"
+    run_dir = Path(root) / f"{model_name}_{img_size}px_{weighting}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    return run_dir

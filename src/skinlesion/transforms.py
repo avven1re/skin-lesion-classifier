@@ -116,8 +116,50 @@ def train_and_eval(model, optimizer, train_loader, val_loader, criterion, device
     
     return metrics_and_history
     
-def make_run_dir(model_name: str, img_size: int, weighted: bool, root: str = 'runs')-> Path:
-    weighting = "weighted" if weighted else "unweighted"
+def make_run_dir(model_name: str, img_size: int, weighted: str, root: str = 'runs')-> Path:
+    weighting = weighted
     run_dir = Path(root) / f"{model_name}_{img_size}px_{weighting}"
     run_dir.mkdir(parents=True, exist_ok=True)
     return run_dir
+
+def train_and_test(model, optimizer, train_loader, test_loader, criterion, device, run_dir, labels_str = config.CLASS_NAMES, n_epochs = 20):
+    
+    history = defaultdict(list)
+    test_metrics = {}
+    metrics_and_history = {}
+    for i in range(n_epochs):
+        train_metrics = train_one_epoch(model, optimizer, train_loader, criterion, device)
+        #test_metrics = evaluate(model, test_loader, criterion, device, labels_str=labels_str)
+        history['epoch'].append(i+1)
+        history['train_losses'].append(train_metrics['loss'])
+        #history['test_losses'].append(test_metrics['loss'])
+        history['train_acc'].append(train_metrics['accuracy'])
+        #history['test_macro_f1'].append(test_metrics['macro_f1'])
+        #history['test_macro_recall'].append(test_metrics['macro_recall'])
+        #for c, r in test_metrics["per_class_recall"].items(): 
+        #    history[f"recall_{c}"].append(r)
+        
+        # if better_val_macro_recall < val_metrics['macro_recall']:
+        #     better_val_macro_recall = val_metrics['macro_recall']
+        #     metrics_and_history[f"best_val_cm"] = val_metrics['confusion_matrix']
+        #     metrics_and_history[f"best_epoch"] = i + 1
+        #     checkpoint_path = run_dir / 'best_model.pth'
+        #     torch.save(model.state_dict(), checkpoint_path)
+        #     print(f'Checkpoint saved: {checkpoint_path} | epoch = {i + 1}th')
+            
+        #metrics[f'{i}th_test_Cmatrix'] = test_metrics['confusion_matrix']
+    checkpoint_path = run_dir / 'final_model.pth'
+    torch.save(model.state_dict(), checkpoint_path)
+    print(f'Checkpoint saved: {checkpoint_path} | epoch = {i + 1}th')
+    test_metric = evaluate(model, test_loader, criterion, device, labels_str=labels_str)
+    test_metrics['test_macro_f1'] = test_metric['macro_f1']
+    test_metrics['test_macro_recall'] = test_metric['macro_recall']
+    test_metrics['test_accuracy'] = test_metric['accuracy']
+    test_metrics['test_cm'] = test_metric['confusion_matrix']
+    for c, r in test_metric["per_class_recall"].items(): 
+        test_metrics[f"recall_{c}"] = r
+    
+    metrics_and_history['test_metrics'] = test_metrics
+    metrics_and_history['history'] = history
+    
+    return metrics_and_history

@@ -224,5 +224,5 @@ __marimo__/
 
 data/
 .DS_Store
-/runs
+runs/
 *.csv

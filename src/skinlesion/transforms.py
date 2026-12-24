@@ -1,165 +1,37 @@
+from torchvision.transforms import v2
 import torch
-from torchmetrics.classification import MulticlassRecall, MulticlassF1Score, MulticlassConfusionMatrix
 import skinlesion.config as config
-from pathlib import Path
-from collections import defaultdict
 
-def train_one_epoch(model, optimizer, loader, criterion, device)-> dict:
+def build_transforms(input_size: int, 
+                        mean: list = config.IMAGENET_MEAN, 
+                        std: list = config.IMAGENET_STD, 
+                        *, 
+                        is_train: bool = False) -> v2.Compose:
     
-    model.train()
-    running_loss = 0.0
-    correct = 0
-    total = 0
+    if not isinstance(input_size, int):
+        raise TypeError('input_size should be an integer')
+    elif input_size <= 0:
+        raise ValueError('input_size should greater than zero')
     
-    metrics = {}
+    seq = [
+            v2.ToImage(),
+            v2.Resize((input_size, input_size)),
+    ]
     
-    for inputs, labels in loader:
-        inputs, labels = inputs.to(device), labels.to(device)
-        
-        optimizer.zero_grad()
-        
-        outputs = model(inputs)
-        loss = criterion(outputs, labels)
-        loss.backward()
-        optimizer.step()
-        
-        running_loss += loss.item() * labels.size(0)
-        predicted = outputs.argmax(dim = 1)
-        
-        total += labels.size(0)
-        correct += (predicted == labels).sum().item()
-        
-    train_loss = running_loss / total
-    train_acc = correct / total
-    metrics['loss'] = train_loss
-    metrics['accuracy'] = train_acc
+    augmentation = [v2.RandomHorizontalFlip(),
+            v2.RandomVerticalFlip(),
+            v2.RandomRotation(45),
+    ]
     
-    return metrics
+    postprocessing = [
+        v2.ToDtype(torch.float32, scale = True),
+        v2.Normalize(mean=mean, std=std),
+    ]
     
-def evaluate(model, loader, criterion, device, labels_str = config.CLASS_NAMES)-> dict:
-    num_classes = len(labels_str)
+    if is_train:
+        seq.extend(augmentation)
+    seq.extend(postprocessing)
     
-    model.eval()
     
-    val_loss = 0.0
-    val_correct = 0
-    val_total = 0
-    macro_recall = MulticlassRecall(num_classes=num_classes, average='macro').to(device)
-    macro_f1 = MulticlassF1Score(num_classes=num_classes, average='macro').to(device)
-    per_class_recall = MulticlassRecall(num_classes=num_classes, average=None).to(device)
-    c_matrix = MulticlassConfusionMatrix(num_classes=num_classes).to(device)
-    
-    metrics = {}
-    
-    with torch.no_grad():
-        for inputs, labels in loader:
-            inputs, labels = inputs.to(device), labels.to(device)
-            
-            outputs = model(inputs)
-            loss = criterion(outputs, labels)
-            
-            val_loss += loss.item() * labels.size(0)
-            predicted = outputs.argmax(dim = 1)
-            val_total += labels.size(0)
-            val_correct += (predicted == labels).sum().item()
-            
-            macro_recall.update(predicted, labels)
-            macro_f1.update(predicted, labels)
-            per_class_recall.update(predicted, labels)
-            c_matrix.update(predicted, labels)
-        
-        val_loss /= val_total
-        val_acc = val_correct / val_total
-        
-        metrics['loss'] = val_loss
-        metrics['accuracy'] = val_acc
-        metrics['macro_recall'] = macro_recall.compute().item()
-        metrics['macro_f1'] = macro_f1.compute().item()
-        
-        metrics['per_class_recall'] = dict(zip(labels_str, per_class_recall.compute().tolist()))
-        metrics['confusion_matrix'] = c_matrix.compute().tolist()
-        
-        
-        
-        return metrics
-    
-def train_and_eval(model, optimizer, train_loader, val_loader, criterion, device, run_dir, labels_str = config.CLASS_NAMES, n_epochs = 20):
-    better_val_macro_recall = 0.0
-    history = defaultdict(list)
-    metrics = {}
-    metrics_and_history = {}
-    for i in range(n_epochs):
-        train_metrics = train_one_epoch(model, optimizer, train_loader, criterion, device)
-        val_metrics = evaluate(model, val_loader, criterion, device, labels_str=labels_str)
-        history['epoch'].append(i+1)
-        history['train_losses'].append(train_metrics['loss'])
-        history['val_losses'].append(val_metrics['loss'])
-        history['train_acc'].append(train_metrics['accuracy'])
-        history['val_macro_f1'].append(val_metrics['macro_f1'])
-        history['val_macro_recall'].append(val_metrics['macro_recall'])
-        for c, r in val_metrics["per_class_recall"].items(): 
-            history[f"recall_{c}"].append(r)
-        
-        if better_val_macro_recall < val_metrics['macro_recall']:
-            better_val_macro_recall = val_metrics['macro_recall']
-            metrics_and_history[f"best_val_cm"] = val_metrics['confusion_matrix']
-            metrics_and_history[f"best_epoch"] = i + 1
-            checkpoint_path = run_dir / 'best_model.pth'
-            torch.save(model.state_dict(), checkpoint_path)
-            print(f'Checkpoint saved: {checkpoint_path} | epoch = {i + 1}th')
-            
-        metrics[f'{i}th_val_Cmatrix'] = val_metrics['confusion_matrix']
-        
-        
-    metrics_and_history['metrics'] = metrics
-    metrics_and_history['history'] = history
-    
-    return metrics_and_history
-    
-def make_run_dir(model_name: str, img_size: int, weighted: str, root: str = 'runs')-> Path:
-    weighting = weighted
-    run_dir = Path(root) / f"{model_name}_{img_size}px_{weighting}"
-    run_dir.mkdir(parents=True, exist_ok=True)
-    return run_dir
 
-def train_and_test(model, optimizer, train_loader, test_loader, criterion, device, run_dir, labels_str = config.CLASS_NAMES, n_epochs = 20):
-    
-    history = defaultdict(list)
-    test_metrics = {}
-    metrics_and_history = {}
-    for i in range(n_epochs):
-        train_metrics = train_one_epoch(model, optimizer, train_loader, criterion, device)
-        #test_metrics = evaluate(model, test_loader, criterion, device, labels_str=labels_str)
-        history['epoch'].append(i+1)
-        history['train_losses'].append(train_metrics['loss'])
-        #history['test_losses'].append(test_metrics['loss'])
-        history['train_acc'].append(train_metrics['accuracy'])
-        #history['test_macro_f1'].append(test_metrics['macro_f1'])
-        #history['test_macro_recall'].append(test_metrics['macro_recall'])
-        #for c, r in test_metrics["per_class_recall"].items(): 
-        #    history[f"recall_{c}"].append(r)
-        
-        # if better_val_macro_recall < val_metrics['macro_recall']:
-        #     better_val_macro_recall = val_metrics['macro_recall']
-        #     metrics_and_history[f"best_val_cm"] = val_metrics['confusion_matrix']
-        #     metrics_and_history[f"best_epoch"] = i + 1
-        #     checkpoint_path = run_dir / 'best_model.pth'
-        #     torch.save(model.state_dict(), checkpoint_path)
-        #     print(f'Checkpoint saved: {checkpoint_path} | epoch = {i + 1}th')
-            
-        #metrics[f'{i}th_test_Cmatrix'] = test_metrics['confusion_matrix']
-    checkpoint_path = run_dir / 'final_model.pth'
-    torch.save(model.state_dict(), checkpoint_path)
-    print(f'Checkpoint saved: {checkpoint_path} | epoch = {i + 1}th')
-    test_metric = evaluate(model, test_loader, criterion, device, labels_str=labels_str)
-    test_metrics['test_macro_f1'] = test_metric['macro_f1']
-    test_metrics['test_macro_recall'] = test_metric['macro_recall']
-    test_metrics['test_accuracy'] = test_metric['accuracy']
-    test_metrics['test_cm'] = test_metric['confusion_matrix']
-    for c, r in test_metric["per_class_recall"].items(): 
-        test_metrics[f"recall_{c}"] = r
-    
-    metrics_and_history['test_metrics'] = test_metrics
-    metrics_and_history['history'] = history
-    
-    return metrics_and_history
+    return v2.Compose(seq)

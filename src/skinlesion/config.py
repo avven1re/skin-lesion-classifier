@@ -1,8 +1,8 @@
 from pathlib import Path
+from typing import Literal, get_args
 
-
-CLASS_NAMES = ('akiec', 'bcc', 'bkl', 'df', 'mel', 'nv', 'vasc')
-
+ClassName = Literal['akiec', 'bcc', 'bkl', 'df', 'mel', 'nv', 'vasc']
+CLASS_NAMES = get_args(ClassName)
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
 

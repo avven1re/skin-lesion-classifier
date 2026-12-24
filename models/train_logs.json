@@ -1,0 +1,57 @@
+{
+    "best_val_macro_recall": null,
+    "best_val_cm": null,
+    "best_epoch": null,
+    "checkpoint_path": "/Users/mwyang/Documents/Python/skin-lesion-classifier/models/final_model.pth",
+    "history": {
+        "epoch": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+        ],
+        "train_losses": [
+            1.0150902558025106,
+            0.688240928513606,
+            0.5717464010887479,
+            0.5134918306746221,
+            0.45017239397940506,
+            0.391470912410149,
+            0.37369848162176544,
+            0.33609165486705234
+        ],
+        "train_acc": [
+            0.6931042330450614,
+            0.7843650432407829,
+            0.8150887573964497,
+            0.8304506144742831,
+            0.8519572143832499,
+            0.8624260355029586,
+            0.8697086936731907,
+            0.8814292216659081
+        ]
+    },
+    "config": {
+        "model": "MobileNetV2",
+        "input_size": 224,
+        "batch_size": 64,
+        "learning_rate": 0.0001,
+        "optimizer": "AdamW",
+        "n_epochs": 8,
+        "seed": 42,
+        "class_weighting": "sqrt_balanced",
+        "class_names": [
+            "akiec",
+            "bcc",
+            "bkl",
+            "df",
+            "mel",
+            "nv",
+            "vasc"
+        ]
+    }
+}

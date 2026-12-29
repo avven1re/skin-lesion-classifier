@@ -148,6 +148,33 @@ git clone https://github.com/avven1re/skin-lesion-classifier.git
 cd skin-lesion-classifier
 uv sync --locked
 ```
+The `uv sync --locked` command creates a virtual environment
+in `.venv/` and installs the locked dependencies.
+
+To activate the virtual environment manually:
+
+**macOS / Linux**
+
+```bash
+source .venv/bin/activate
+```
+
+**Windows PowerShell**
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+Manual activation is optional when using `uv run`.
+
+To launch JupyterLab:
+
+```bash
+uv run jupyter lab
+```
+
+After downloading the dataset, open `notebook/notebook.ipynb`
+to reproduce the experiments.
 ### 7.3 Dataset Download
 ```bash
 uv run python src/skinlesion/download_data.py

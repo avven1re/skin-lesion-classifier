@@ -1,0 +1,17 @@
+FROM public.ecr.aws/lambda/python:3.14
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+WORKDIR ${LAMBDA_TASK_ROOT}
+
+COPY pyproject.toml uv.lock README.md ./
+
+RUN uv export --locked --no-dev --no-emit-project -o requirements.txt && \
+    uv pip install --target "${LAMBDA_TASK_ROOT}" -r requirements.txt
+
+COPY ./src ./src/
+COPY ./models/skinlesion_final_model.onnx ./models/
+
+ENV PYTHONPATH="${LAMBDA_TASK_ROOT}/src"
+
+CMD ["skinlesion.lambda_function.lambda_handler"]

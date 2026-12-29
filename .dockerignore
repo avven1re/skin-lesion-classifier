@@ -1,0 +1,16 @@
+.venv/
+.git/
+.env
+.DS_Store
+
+**/__pycache__/
+**/*.pyc
+
+data/
+notebook/
+pics/
+
+models/runs/
+models/*.pth
+models/*.csv
+models/*.json
